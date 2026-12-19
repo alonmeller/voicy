@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { supabase } from "./supabase";
+import { DM_BUCKET, supabase } from "./supabase";
 import { LENSES, Recorder, decode, peaks, player, renderLens, toWav, type Lens, OUT_SAMPLE_RATE } from "./audio";
 import { useApp } from "./store";
 import { cx, fmtDur, parseTags, voiceColors, type Post } from "./lib";
@@ -245,11 +245,21 @@ export function RecorderScreen({ target: initial, onClose, onSent }: { target: R
     const uid = app.user.id;
     const dur = Math.max(1, Math.round(rendered.data.length / OUT_SAMPLE_RATE));
     try {
-      const folder = target.kind === "reply" ? "replies" : target.kind === "dm" ? "dm" : "posts";
-      const path = `${uid}/${folder}/${Date.now()}.wav`;
-      const up = await supabase.storage.from("voices").upload(path, toWav(rendered.data), { contentType: "audio/wav" });
-      if (up.error) throw up.error;
-      const audio_url = supabase.storage.from("voices").getPublicUrl(path).data.publicUrl;
+      let audio_url: string;
+      if (target.kind === "dm") {
+        // Voice messages are private: they go to the private "dm" bucket, and the
+        // message keeps only the file's path. The chat plays it through a signed link.
+        const path = `${target.conversationId}/${crypto.randomUUID()}.wav`;
+        const up = await supabase.storage.from(DM_BUCKET).upload(path, toWav(rendered.data), { contentType: "audio/wav" });
+        if (up.error) throw up.error;
+        audio_url = path;
+      } else {
+        const folder = target.kind === "reply" ? "replies" : "posts";
+        const path = `${uid}/${folder}/${Date.now()}.wav`;
+        const up = await supabase.storage.from("voices").upload(path, toWav(rendered.data), { contentType: "audio/wav" });
+        if (up.error) throw up.error;
+        audio_url = supabase.storage.from("voices").getPublicUrl(path).data.publicUrl;
+      }
 
       if (target.kind === "post" || target.kind === "moment") {
         const { data, error } = await supabase

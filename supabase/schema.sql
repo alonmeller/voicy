@@ -358,20 +358,44 @@ do $$ begin
     auth.uid() = sender_id and exists (
       select 1 from public.conversations c where c.id = conversation_id and auth.uid() in (c.participant_1, c.participant_2)
         and not exists (select 1 from public.user_blocks b where b.blocker_id in (c.participant_1, c.participant_2) and b.blocked_id = auth.uid())));
+  -- only the recipient may mark a message as read (and change nothing else: see the grant below)
   drop policy if exists "messages mark read" on public.messages;
-  create policy "messages mark read" on public.messages for update using (
-    exists (select 1 from public.conversations c where c.id = conversation_id and auth.uid() in (c.participant_1, c.participant_2)));
+  create policy "messages mark read" on public.messages for update to authenticated
+    using (auth.uid() <> sender_id and exists (
+      select 1 from public.conversations c where c.id = conversation_id and auth.uid() in (c.participant_1, c.participant_2)))
+    with check (auth.uid() <> sender_id and exists (
+      select 1 from public.conversations c where c.id = conversation_id and auth.uid() in (c.participant_1, c.participant_2)));
 end $$;
 
+revoke update on public.messages from anon, authenticated;
+grant update (read) on public.messages to authenticated;
+
 -- =====================================================================
---  Storage: public buckets, each person writes only inside their own folder
+--  Storage: public buckets for voices and avatars, each person writes
+--  only inside their own folder and sees only their own folder.
+--  Voice messages go to the private "dm" bucket, dm/<conversation id>/...,
+--  which only the two people in the conversation can open.
 -- =====================================================================
 insert into storage.buckets (id, name, public) values ('voices', 'voices', true) on conflict (id) do nothing;
 insert into storage.buckets (id, name, public) values ('avatars', 'avatars', true) on conflict (id) do nothing;
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('dm', 'dm', false, 10485760, array['audio/wav']) on conflict (id) do nothing;
 
 do $$ begin
   drop policy if exists "voicy media read" on storage.objects;
-  create policy "voicy media read" on storage.objects for select using (bucket_id in ('voices', 'avatars'));
+  drop policy if exists "voicy media read own" on storage.objects;
+  create policy "voicy media read own" on storage.objects for select to authenticated
+    using (bucket_id in ('voices', 'avatars') and (storage.foldername(name))[1] = auth.uid()::text);
+  drop policy if exists "dm read members" on storage.objects;
+  create policy "dm read members" on storage.objects for select to authenticated
+    using (bucket_id = 'dm' and exists (
+      select 1 from public.conversations c
+       where c.id::text = (storage.foldername(name))[1] and auth.uid() in (c.participant_1, c.participant_2)));
+  drop policy if exists "dm upload members" on storage.objects;
+  create policy "dm upload members" on storage.objects for insert to authenticated
+    with check (bucket_id = 'dm' and exists (
+      select 1 from public.conversations c
+       where c.id::text = (storage.foldername(name))[1] and auth.uid() in (c.participant_1, c.participant_2)));
   drop policy if exists "voicy media upload own" on storage.objects;
   create policy "voicy media upload own" on storage.objects for insert to authenticated
     with check (bucket_id in ('voices', 'avatars') and (storage.foldername(name))[1] = auth.uid()::text);

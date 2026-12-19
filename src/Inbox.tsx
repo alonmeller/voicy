@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { supabase } from "./supabase";
+import { signDmAudio, supabase } from "./supabase";
 import { Avatar } from "./Aura";
 import { PersonRow } from "./Explore";
 import { VoiceRow } from "./Social";
@@ -241,7 +241,7 @@ export function Chat({ userId, onClose }: { userId: string; onClose: () => void 
     if (!conv) return;
     const load = async () => {
       const { data } = await supabase.from("messages").select("*").eq("conversation_id", conv).order("created_at", { ascending: true }).limit(300);
-      setMsgs(data ?? []);
+      setMsgs(await signDmAudio(data ?? []));
       if (data?.some((m) => !m.read && m.sender_id !== uid))
         supabase.from("messages").update({ read: true }).eq("conversation_id", conv).neq("sender_id", uid).eq("read", false).then(() => {});
     };
