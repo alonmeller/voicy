@@ -13,6 +13,8 @@
 4. **Authentication ← URL Configuration**: ב-Site URL מכניסים `https://alonmeller.github.io/voicy/`.
 5. **Project Settings ← API**: מעתיקים את **Project URL** ואת המפתח **anon / publishable**.
 
+**עדכון אבטחה (דצמבר 2026):** אם מסד הנתונים הוקם לפני כן, מריצים פעם אחת ב-SQL Editor את [`supabase/fix-2026-12-private-messages.sql`](supabase/fix-2026-12-private-messages.sql). הוא מעביר את ההודעות הקוליות לאחסון פרטי, ומונע שינוי של הודעות של אחרים.
+
 **2. החיבור (GitHub)**
 1. במאגר: **Settings ← Secrets and variables ← Actions ← New repository secret**, ומוסיפים שניים:
    - `VITE_SUPABASE_URL` עם ה-Project URL
